@@ -1,0 +1,6 @@
+@cp01_ms_HostAddress = http://localhost:5109
+
+GET {{cp01_ms_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
