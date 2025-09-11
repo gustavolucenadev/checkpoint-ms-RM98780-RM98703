@@ -3,7 +3,6 @@ using Dapper;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 using Newtonsoft.Json;
-using perfomance_cache.Model;
 using StackExchange.Redis;
 using System;
 using System.Collections.Generic;
@@ -30,6 +29,7 @@ namespace cp01_ms.Controllers
         {
             try
             {
+                // 1. Tenta pegar do cache
                 string cachedUsers = await _redisDb.StringGetAsync(_redisKey);
 
                 if (!string.IsNullOrEmpty(cachedUsers))
@@ -38,17 +38,20 @@ namespace cp01_ms.Controllers
                     return Ok(usersFromCache);
                 }
 
-             
-                using var connection = new MySqlConnection(_mysqlConnectionString);
-                await connection.OpenAsync();
+                // 2. Busca no MySQL
+                using (var connection = new MySqlConnection(_mysqlConnectionString))
+                {
+                    await connection.OpenAsync();
 
-                string sql = "SELECT id, nome, email, ultimo_acesso FROM users;";
-                var users = await connection.QueryAsync<Usuario>(sql);
+                    string sql = "SELECT id, nome, email, ultimo_acesso AS UltimoAcesso FROM users;";
+                    var users = await connection.QueryAsync<Usuario>(sql);
 
-                var userJson = JsonConvert.SerializeObject(users);
-                await _redisDb.StringSetAsync(_redisKey, userJson, TimeSpan.FromMinutes(15));
+                    // 3. Salva no cache
+                    var userJson = JsonConvert.SerializeObject(users);
+                    await _redisDb.StringSetAsync(_redisKey, userJson, TimeSpan.FromMinutes(15));
 
-                return Ok(users);
+                    return Ok(users);
+                }
             }
             catch (Exception ex)
             {
